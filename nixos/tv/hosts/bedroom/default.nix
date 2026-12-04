@@ -14,6 +14,13 @@ in
   imports = [
     ../../common.nix
     ../../hardware-pi4.nix
+
+    # Home Assistant rides along here only because this Pi is the one box
+    # that is always on — the TV being off does not stop the machine. It is
+    # a standalone module precisely so that moving it off a TV appliance
+    # later is deleting this line and adding it to another host. See the
+    # "Relocating" notes in the module itself.
+    ../../../modules/home-assistant.nix
   ];
 
   networking.hostName = "tv-bedroom";

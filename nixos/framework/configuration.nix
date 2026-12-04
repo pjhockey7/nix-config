@@ -9,6 +9,7 @@
     [ # Include the results of the hardware scan.
       ./hardware-configuration.nix
       ../modules/steam.nix
+      ../modules/mullvad.nix
     ];
 
   # Flakes intentionally disabled — inputs are pinned by nixtamal (see repo

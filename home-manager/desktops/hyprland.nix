@@ -136,8 +136,62 @@ in {
       hl.bind(mod .. " + 0", hl.dsp.focus({ workspace = 10 }))
       hl.bind(mod .. " + SHIFT + 0", hl.dsp.window.move({ workspace = 10, follow = false }))
 
+      -- Floating windows: drag with the mouse.
+      -- mouse:272 = left button, mouse:273 = right button.
+      hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+      hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+      -- Floating windows: keyboard move (mod+SHIFT+hjkl) and resize (mod+CTRL+hjkl).
+      -- relative = true makes x/y a delta; without it they are absolute
+      -- position/size in logical pixels.
+      local dirs = {
+        H = { -1,  0 },
+        J = {  0,  1 },
+        K = {  0, -1 },
+        L = {  1,  0 },
+      }
+      local move_step, resize_step = 40, 80
+      for key, d in pairs(dirs) do
+        hl.bind(mod .. " + SHIFT + " .. key,
+          hl.dsp.window.move({ x = d[1] * move_step, y = d[2] * move_step, relative = true }),
+          { repeating = true })
+        hl.bind(mod .. " + CTRL + " .. key,
+          hl.dsp.window.resize({ x = d[1] * resize_step, y = d[2] * resize_step, relative = true }),
+          { repeating = true })
+      end
+
+      -- Recenter a floating window that has wandered off-screen.
+      hl.bind(mod .. " + N", hl.dsp.window.center())
+
       hl.window_rule({ name = "force-tile-all",   match = { class = ".*"    }, float = false })
       hl.window_rule({ name = "force-tile-kicad", match = { class = "kicad" }, float = false })
+
+      -- Java/Swing apps lay themselves out badly when tiled: they open at a
+      -- stub size and never grow into the tile. Float them instead. Declared
+      -- after force-tile-all so this wins.
+      --
+      -- Matching on class alone (no title) is what also floats CubeMX's child
+      -- dialogs: Swing gives every dialog the parent's WM_CLASS, so one class
+      -- rule covers the whole app. Hyprland has no parent/transient-for
+      -- matcher, so class is the handle for "children of this window".
+      --
+      -- No size on this rule on purpose: a float rule without a size lets each
+      -- window keep the size it asked for, which is what dialogs want.
+      hl.window_rule({
+        name  = "float-cubemx",
+        match = { class = "^com-st-microxplorer-maingui-STM32CubeMX$" },
+        float = true,
+      })
+
+      -- Only the main window gets the big default geometry. Its title starts
+      -- with "STM32CubeMX"; the dialogs' titles do not.
+      hl.window_rule({
+        name   = "size-cubemx-main",
+        match  = { class = "^com-st-microxplorer-maingui-STM32CubeMX$",
+                   title = "^STM32CubeMX" },
+        size   = { 1400, 900 },
+        center = true,
+      })
 
       -- waybar is NOT started here: it runs as a systemd user unit so that it
       -- restarts itself if it crashes (see ../waybar/waybar.nix). A start

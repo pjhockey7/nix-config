@@ -12,7 +12,9 @@ nixos/<host>/      # per-host NixOS modules (the TVs share nixos/tv/)
 home-manager/      # Home Manager modules + profiles/
 ```
 
-`nixtamal` need not be installed globally — run it via `nix-shell -p nixtamal`.
+`nixtamal` need not be installed globally — `nix-shell` in the repo root
+provides it (see `shell.nix`). The `pj@framework` profile also installs it, so
+on that machine it is just `nixtamal`.
 
 ## Everyday commands
 
@@ -258,13 +260,20 @@ app setting, not a CLI flag. To rebind the remote's "back" key, edit
 ## Updating inputs (replaces `nix flake update`)
 
 ```sh
-nix-shell -p nixtamal --run 'nixtamal refresh'   # bump all inputs to latest fresh revision
-nix-shell -p nixtamal --run 'nixtamal lock'       # re-lock after editing nix/tamal/manifest.kdl
-nix-shell -p nixtamal --run 'nixtamal tweak'      # edit the manifest in $EDITOR
+nixtamal refresh            # bump every input to its latest fresh revision
+nixtamal refresh nixpkgs    # bump one input, leaving the others pinned
+nixtamal lock               # re-lock after editing nix/tamal/manifest.kdl
+nixtamal tweak              # edit the manifest in $EDITOR
 ```
 
+Prefix with `nix-shell --run '…'` on a machine that has not activated
+`pj@framework` yet — `shell.nix` takes nixtamal from the pinned nixpkgs. Not
+`nix-shell -p nixtamal`: `-p` resolves against the system channel, and the
+stable channels carry no nixtamal.
+
 Inputs (nixpkgs @ `nixos-unstable`, home-manager @ `master`) are declared in
-`nix/tamal/manifest.kdl` and pinned in `nix/tamal/lock.json`.
+`nix/tamal/manifest.kdl` and pinned in `nix/tamal/lock.json`. Nothing here
+pins a single package — a newer Signal, say, arrives by bumping `nixpkgs`.
 
 ## Why no flakes
 
