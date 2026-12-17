@@ -14,6 +14,57 @@
 
 { config, lib, pkgs, ... }:
 
+let
+  # The "Remotes" sidebar dashboard: one universal-remote-card per streaming
+  # device. Kept in Nix (a YAML-mode dashboard) so the remotes survive a move
+  # or a wiped /var/lib/hass; it is read-only in the UI as a result. JSON is
+  # valid YAML, which is why toJSON is fine here.
+  samsung = {
+    media_player = "media_player.85_neo_qled_qn85qn90ddfxza";
+    remote = "remote.85_neo_qled_qn85qn90ddfxza";
+  };
+
+  remotesDashboard = pkgs.writeText "remotes-dashboard.yaml" (
+    builtins.toJSON {
+      views = [
+        {
+          title = "Bedroom";
+          path = "bedroom";
+          cards = [
+            {
+              type = "custom:universal-remote-card";
+              platform = "Samsung TV";
+              media_player_id = samsung.media_player;
+              remote_id = samsung.remote;
+              # A nested list is a column, so volume sits beside the d-pad.
+              rows = [
+                [ "power" "back" "home" "menu" "keyboard" ]
+                [ "dpad" [ "volume_buttons" ] ]
+                [ "rewind" "play_pause" "fast_forward" ]
+              ];
+              custom_actions = [
+                {
+                  # The card's stock power button sends KEY_POWER through the
+                  # remote entity, which cannot reach a TV that is off. Toggle
+                  # the media player instead: "on" goes through the
+                  # Wake-on-LAN automation further down.
+                  type = "button";
+                  name = "power";
+                  icon = "mdi:power";
+                  tap_action = {
+                    action = "perform-action";
+                    perform_action = "media_player.toggle";
+                    target.entity_id = samsung.media_player;
+                  };
+                }
+              ];
+            }
+          ];
+        }
+      ];
+    }
+  );
+in
 {
   services.home-assistant = {
     enable = true;
@@ -55,12 +106,26 @@
       "apple_tv" # -> pyatv
       "shelly" # -> aioshelly
       "seventeentrack" # -> pyseventeentrack
+      "samsungtv" # -> samsungtvws, samsungctl, async-upnp-client
+      "androidtv" # -> androidtv, adb-shell; this is the Fire TV integration
+      "roku" # -> rokuecp
 
       # Weather without an API key, used by the default dashboard.
       "met"
 
       # Speeds up the websocket connection to the frontend.
       "isal"
+    ];
+
+    # Dashboard cards, served from /local/nixos-lovelace-modules. A non-empty
+    # list flips lovelace.resource_mode to "yaml", so resources added through
+    # the UI (Settings -> Dashboards -> Resources) stop loading — add cards
+    # here instead. Dashboards themselves stay editable in the UI.
+    customLovelaceModules = with pkgs.home-assistant-custom-lovelace-modules; [
+      # A real remote (d-pad, keypad, app buttons) for the media_player /
+      # remote entities that samsungtv, androidtv (Fire TV) and roku create.
+      # Their stock media card only offers power and play/pause.
+      universal-remote-card
     ];
 
     config = {
@@ -99,8 +164,55 @@
         commit_interval = 30;
         purge_keep_days = 7;
       };
+
+      # Dashboard url paths must contain a hyphen.
+      lovelace.dashboards.tv-remotes = {
+        mode = "yaml";
+        title = "Remotes";
+        icon = "mdi:remote-tv";
+        show_in_sidebar = true;
+        filename = "${remotesDashboard}";
+      };
+
+      # Registers the wake_on_lan.send_magic_packet action used below.
+      wake_on_lan = { };
+
+      # Two automation blocks: the declarative ones here, plus whatever the UI
+      # writes to automations.yaml (created empty by the tmpfiles rule below —
+      # HA refuses to start if an !include target is missing). Without the
+      # "ui" include, automations made in the web UI are not loaded at all.
+      "automation ui" = "!include automations.yaml";
+      "automation manual" = [
+        {
+          # Samsung TVs drop off the network when off, so "turn on" can only
+          # be a Wake-on-LAN packet. Home Assistant used to send it implicitly
+          # whenever the config entry had a MAC; 2026.11 removed that, and the
+          # samsungtv entities now refuse turn_on ("does not have an
+          # automation configured") — and the media player goes unavailable
+          # while the TV is off — unless an automation like this one
+          # listens for the turn-on request. Needs "Power On with Mobile"
+          # enabled on the TV.
+          alias = "Bedroom Samsung TV: turn on via Wake-on-LAN";
+          triggers = [
+            {
+              platform = "samsungtv.turn_on";
+              entity_id = samsung.media_player;
+            }
+          ];
+          actions = [
+            {
+              action = "wake_on_lan.send_magic_packet";
+              data.mac = "94:e6:ba:a2:9f:4b";
+            }
+          ];
+        }
+      ];
     };
   };
+
+  systemd.tmpfiles.rules = [
+    "f ${config.services.home-assistant.configDir}/automations.yaml 0644 hass hass"
+  ];
 
   # The frontend. `services.home-assistant.openFirewall` was REMOVED upstream
   # ("the frontend port is not configured in YAML any more and therefore
