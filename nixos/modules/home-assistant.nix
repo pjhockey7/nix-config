@@ -20,15 +20,19 @@ let
   # or a wiped /var/lib/hass; it is read-only in the UI as a result. JSON is
   # valid YAML, which is why toJSON is fine here.
   samsung = {
-    media_player = "media_player.85_neo_qled_qn85qn90ddfxza";
-    remote = "remote.85_neo_qled_qn85qn90ddfxza";
+    media_player = "media_player.living_room_tv";
+    remote = "remote.living_room_tv";
+  };
+
+  lg = {
+    media_player = "media_player.master_bedroom_master_tv";
   };
 
   remotesDashboard = pkgs.writeText "remotes-dashboard.yaml" (
     builtins.toJSON {
       views = [
         {
-          title = "Bedroom";
+          title = "Couch";
           path = "bedroom";
           cards = [
             {
@@ -57,6 +61,22 @@ let
                     target.entity_id = samsung.media_player;
                   };
                 }
+              ];
+            }
+          ];
+        }
+        {
+          title = "Master";
+          path = "lg";
+          cards = [
+            {
+              type = "custom:universal-remote-card";
+              platform = "LG webOS";
+              media_player_id = lg.media_player;
+              rows = [
+                [ "power" "back" "home" "menu" "keyboard" ]
+                [ "dpad" [ "volume_buttons" ] ]
+                [ "rewind" "play_pause" "fast_forward" ]
               ];
             }
           ];
@@ -109,6 +129,7 @@ in
       "samsungtv" # -> samsungtvws, samsungctl, async-upnp-client
       "androidtv" # -> androidtv, adb-shell; this is the Fire TV integration
       "roku" # -> rokuecp
+      "webostv" # -> aiowebostv; LG webOS TVs
 
       # Weather without an API key, used by the default dashboard.
       "met"
@@ -123,7 +144,7 @@ in
     # here instead. Dashboards themselves stay editable in the UI.
     customLovelaceModules = with pkgs.home-assistant-custom-lovelace-modules; [
       # A real remote (d-pad, keypad, app buttons) for the media_player /
-      # remote entities that samsungtv, androidtv (Fire TV) and roku create.
+      # remote entities that samsungtv, androidtv (Fire TV), roku and webostv create.
       # Their stock media card only offers power and play/pause.
       universal-remote-card
     ];
@@ -209,6 +230,20 @@ in
       ];
     };
   };
+
+  # After a nixpkgs bump, pyseventeentrack's test suite fails at collection
+  # (pytest-asyncio 0.26 vs the newer pytest: no `_arg2fixturedefs`), which
+  # takes the whole home-assistant closure down with it. The package itself
+  # is fine; skip its tests until nixpkgs catches up, then delete this.
+  nixpkgs.overlays = [
+    (final: prev: {
+      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+        (pyFinal: pyPrev: {
+          pyseventeentrack = pyPrev.pyseventeentrack.overridePythonAttrs { doCheck = false; };
+        })
+      ];
+    })
+  ];
 
   systemd.tmpfiles.rules = [
     "f ${config.services.home-assistant.configDir}/automations.yaml 0644 hass hass"
