@@ -23,8 +23,8 @@ in {
       config = {
         general = {
 	        layout = "master";
-          gaps_in = 3;
-          gaps_out = 5;
+          gaps_in = 1;
+          gaps_out = 2;
           border_size = 2;
           "col.active_border" = {
             colors = [ "0xee33ccff" "0xee00ff99" ];
